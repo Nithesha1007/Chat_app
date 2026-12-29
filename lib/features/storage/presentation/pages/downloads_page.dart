@@ -292,6 +292,10 @@ class DownloadsPage extends StatelessWidget {
         MessageType.video => Icons.videocam_outlined,
         MessageType.document => Icons.insert_drive_file_outlined,
         MessageType.voice => Icons.mic_none_rounded,
+        MessageType.canvas => Icons.draw_outlined,
+        MessageType.poll => Icons.poll_outlined,
+        MessageType.challenge => Icons.bolt_rounded,
+        MessageType.puzzle => Icons.extension_outlined,
         MessageType.text || MessageType.system => Icons.insert_drive_file_outlined,
       };
 }

@@ -1,13 +1,19 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:namma_chat/core/services/audio_playback_controller.dart';
 import 'package:namma_chat/core/theme/app_colors.dart';
 import 'package:namma_chat/core/theme/app_palette.dart';
 import 'package:namma_chat/core/utils/format.dart';
 import 'package:namma_chat/core/widgets/app_snackbar.dart';
 import 'package:namma_chat/features/chat/domain/entities/message_entity.dart';
+import 'package:namma_chat/features/chat/presentation/bloc/chat_room_bloc.dart';
 import 'package:namma_chat/features/chat/presentation/pages/image_viewer_page.dart';
+import 'package:namma_chat/features/chat/presentation/widgets/challenge_bubble_view.dart';
+import 'package:namma_chat/features/chat/presentation/widgets/poll_bubble_view.dart';
+import 'package:namma_chat/features/puzzles/presentation/widgets/locked_puzzle_bubble.dart';
 import 'package:namma_chat/injection_container.dart';
 import 'package:open_filex/open_filex.dart';
 
@@ -21,6 +27,38 @@ class MessageAttachmentView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (message.type == MessageType.canvas) {
+      return _CanvasCardView(
+        boardId: message.fileName ?? '',
+        title: message.text.isEmpty ? 'Canvas' : message.text,
+        thumbnailPath: message.mediaPath,
+      );
+    }
+    if (message.type == MessageType.poll && message.poll != null) {
+      return PollBubbleView(
+        poll: message.poll!,
+        onVote: (optionId) => context
+            .read<ChatRoomBloc>()
+            .add(ChatPollVoted(message.id, optionId)),
+      );
+    }
+    if (message.type == MessageType.challenge && message.challenge != null) {
+      return ChallengeBubbleView(
+        challenge: message.challenge!,
+        onTapFast: (ms) => context.read<ChatRoomBloc>().add(
+              ChatChallengeRecorded(
+                message.id,
+                ChallengeEntry(user: 'me', reactionMs: ms),
+              ),
+            ),
+      );
+    }
+    if (message.type == MessageType.puzzle && message.puzzle != null) {
+      return LockedPuzzleBubble(
+        message: message,
+        senderLabel: message.senderName ?? 'Friend',
+      );
+    }
     final path = message.mediaPath;
     if (path == null || !File(path).existsSync()) {
       return const _Missing();
@@ -37,6 +75,10 @@ class MessageAttachmentView extends StatelessWidget {
         return VoiceMessageView(message: message, path: path);
       case MessageType.text:
       case MessageType.system:
+      case MessageType.canvas:
+      case MessageType.poll:
+      case MessageType.challenge:
+      case MessageType.puzzle:
         return const SizedBox.shrink();
     }
   }
@@ -304,6 +346,99 @@ class VoiceMessageView extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _CanvasCardView extends StatelessWidget {
+  const _CanvasCardView({
+    required this.boardId,
+    required this.title,
+    this.thumbnailPath,
+  });
+
+  final String boardId;
+  final String title;
+  final String? thumbnailPath;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final hasThumb = thumbnailPath != null &&
+        thumbnailPath!.isNotEmpty &&
+        File(thumbnailPath!).existsSync();
+
+    return GestureDetector(
+      onTap: boardId.isEmpty ? null : () => context.push('/canvas/$boardId'),
+      child: Container(
+        width: _kWidth,
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: p.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (hasThumb)
+              Image.file(
+                File(thumbnailPath!),
+                height: 110,
+                fit: BoxFit.cover,
+              )
+            else
+              Container(
+                height: 76,
+                color: AppColors.lavenderLight,
+                child: const Center(
+                  child: Icon(
+                    Icons.draw_outlined,
+                    size: 32,
+                    color: AppColors.lavenderDark,
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          'Open canvas',
+                          style: TextStyle(
+                            color: AppColors.lavenderDark,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppColors.lavenderDark,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

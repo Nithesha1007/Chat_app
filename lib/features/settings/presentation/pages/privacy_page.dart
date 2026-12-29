@@ -164,6 +164,12 @@ class PrivacyPage extends StatelessWidget {
                 label: 'Change password',
                 onTap: () => context.push('/change-password'),
               ),
+              SettingsTile(
+                icon: Icons.enhanced_encryption_outlined,
+                label: 'Secret space',
+                subtitle: 'Hidden encrypted chats with a code word',
+                onTap: () => context.push('/secret-space'),
+              ),
               const SizedBox(height: 8),
               Text(
                 'App lock and end-to-end encryption come in Phase 5.',

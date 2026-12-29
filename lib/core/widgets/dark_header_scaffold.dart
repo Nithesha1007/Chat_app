@@ -74,6 +74,7 @@ class DarkHeaderScaffold extends StatelessWidget {
     this.showBack = false,
     this.sheetColor,
     this.headerVerticalPadding = 14,
+    this.headerBackground,
   });
 
   final String? title;
@@ -88,6 +89,7 @@ class DarkHeaderScaffold extends StatelessWidget {
   final bool showBack;
   final Color? sheetColor;
   final double headerVerticalPadding;
+  final Widget? headerBackground;
 
   @override
   Widget build(BuildContext context) {
@@ -106,16 +108,20 @@ class DarkHeaderScaffold extends StatelessWidget {
             Container(
               width: double.infinity,
               color: AppColors.ink,
-              child: SafeArea(
-                bottom: false,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    20,
-                    headerVerticalPadding,
-                    20,
-                    headerVerticalPadding,
-                  ),
-                  child: Column(
+              child: Stack(
+                children: [
+                  if (headerBackground != null)
+                    Positioned.fill(child: headerBackground!),
+                  SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        headerVerticalPadding,
+                        20,
+                        headerVerticalPadding,
+                      ),
+                      child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -172,6 +178,8 @@ class DarkHeaderScaffold extends StatelessWidget {
                     ],
                   ),
                 ),
+              ),
+                ],
               ),
             ),
             Expanded(

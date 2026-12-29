@@ -4,6 +4,7 @@ import 'package:namma_chat/core/router/app_router.dart';
 import 'package:namma_chat/core/theme/app_theme.dart';
 import 'package:namma_chat/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:namma_chat/features/calls/presentation/bloc/calls_bloc.dart';
+import 'package:namma_chat/features/canvas/presentation/bloc/canvas_list_bloc.dart';
 import 'package:namma_chat/features/chat/presentation/bloc/chat_list_bloc.dart';
 import 'package:namma_chat/features/chat/presentation/bloc/group_bloc.dart';
 import 'package:namma_chat/features/chat/presentation/cubit/selected_chat_cubit.dart';
@@ -31,6 +32,8 @@ class NammaChatApp extends StatelessWidget {
         BlocProvider<NotificationsBloc>(create: (_) => sl<NotificationsBloc>()),
         BlocProvider<StoriesBloc>(create: (_) => sl<StoriesBloc>()),
         BlocProvider<CallsBloc>(create: (_) => sl<CallsBloc>()),
+        BlocProvider<CanvasListBloc>(
+            create: (_) => sl<CanvasListBloc>()..add(const CanvasListStarted())),
         BlocProvider<SelectedChatCubit>(create: (_) => sl<SelectedChatCubit>()),
         BlocProvider<SettingsCubit>(create: (_) => sl<SettingsCubit>()..load()),
         BlocProvider<AppLockCubit>.value(value: sl<AppLockCubit>()),

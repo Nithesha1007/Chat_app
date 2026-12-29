@@ -25,6 +25,7 @@ import 'package:namma_chat/features/chat/presentation/widgets/conversation_tile.
 import 'package:namma_chat/features/chat/presentation/widgets/new_chat_sheet.dart';
 import 'package:namma_chat/features/contacts/presentation/bloc/contacts_bloc.dart';
 import 'package:namma_chat/features/notifications/presentation/bloc/notifications_bloc.dart';
+import 'package:namma_chat/features/secret/presentation/bloc/secret_space_bloc.dart';
 import 'package:namma_chat/features/stories/presentation/bloc/stories_bloc.dart';
 import 'package:namma_chat/features/stories/presentation/widgets/add_story_sheet.dart';
 import 'package:namma_chat/injection_container.dart';
@@ -402,14 +403,22 @@ class _ChatsPageState extends State<ChatsPage> {
                         final unread =
                             context.read<ChatListBloc>().state.byId(id)?.unreadCount ??
                                 0;
-                        return BlocProvider(
+                        return MultiBlocProvider(
                           key: ValueKey('${id}_${selected.jumpToMessageId}'),
-                          create: (_) => sl<ChatRoomBloc>()
-                            ..add(ChatRoomStarted(
-                              id,
-                              unreadCount: unread,
-                              jumpToMessageId: selected.jumpToMessageId,
-                            )),
+                          providers: [
+                            BlocProvider(
+                              create: (_) => sl<ChatRoomBloc>()
+                                ..add(ChatRoomStarted(
+                                  id,
+                                  unreadCount: unread,
+                                  jumpToMessageId: selected.jumpToMessageId,
+                                )),
+                            ),
+                            BlocProvider(
+                              create: (_) => sl<SecretSpaceBloc>()
+                                ..add(SecretSpaceInitialized(id)),
+                            ),
+                          ],
                           child: ChatRoomPage(
                             conversationId: id,
                             embedded: true,

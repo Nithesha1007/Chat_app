@@ -121,4 +121,25 @@ abstract class ChatRepository {
     required String messageId,
     required String transcript,
   });
+  Future<Either<Failure, void>> addVoiceReaction({
+    required String conversationId,
+    required String messageId,
+    required VoiceReaction reaction,
+  });
+  Future<Either<Failure, void>> addDoodleReaction({
+    required String conversationId,
+    required String messageId,
+    required DoodleReaction reaction,
+  });
+  Future<Either<Failure, void>> votePoll({
+    required String conversationId,
+    required String messageId,
+    required String optionId,
+    String userKey = 'me',
+  });
+  Future<Either<Failure, void>> recordChallengeTap({
+    required String conversationId,
+    required String messageId,
+    required ChallengeEntry entry,
+  });
 }

@@ -27,6 +27,11 @@ class AttachmentPicker {
         return _video(ImageSource.gallery);
       case AttachKind.document:
         return _document();
+      case AttachKind.canvas:
+      case AttachKind.poll:
+      case AttachKind.doodle:
+      case AttachKind.puzzle:
+        return Future.value();
     }
   }
 

@@ -125,12 +125,12 @@ class _MainShellState extends State<MainShell> {
             onSelected: (i) => setState(() => _index = i),
             body: IndexedStack(
               index: _index,
-              children: const [
-                ChatsPage(),
-                SpacesPage(),
-                AiAssistantPage(),
-                CallsPage(),
-                ProfilePage(),
+              children: [
+                const ChatsPage(),
+                SpacesPage(onOpenProfile: () => setState(() => _index = 4)),
+                const AiAssistantPage(),
+                const CallsPage(),
+                const ProfilePage(),
               ],
             ),
           ),

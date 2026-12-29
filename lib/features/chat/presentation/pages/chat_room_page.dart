@@ -8,6 +8,7 @@ import 'package:namma_chat/core/router/app_router.dart';
 import 'package:namma_chat/core/services/notification_sound_service.dart';
 import 'package:namma_chat/core/theme/app_colors.dart';
 import 'package:namma_chat/core/theme/app_palette.dart';
+import 'package:namma_chat/core/theme/bubble_colors.dart';
 import 'package:namma_chat/core/theme/chat_wallpapers.dart';
 import 'package:namma_chat/core/utils/date_formatter.dart';
 import 'package:namma_chat/core/utils/responsive.dart';
@@ -17,21 +18,31 @@ import 'package:namma_chat/core/widgets/dark_header_scaffold.dart';
 import 'package:namma_chat/core/widgets/empty_state.dart';
 import 'package:namma_chat/core/widgets/message_bubble.dart';
 import 'package:namma_chat/core/widgets/message_input_bar.dart';
+import 'package:namma_chat/core/widgets/reaction_burst.dart';
 import 'package:namma_chat/features/ai/domain/entities/ai_tool.dart';
 import 'package:namma_chat/features/ai/domain/usecases/run_ai_tool.dart';
 import 'package:namma_chat/features/ai/presentation/widgets/ai_sheets.dart';
 import 'package:namma_chat/features/ai/presentation/widgets/smart_reply_bar.dart';
+import 'package:namma_chat/features/canvas/domain/entities/canvas_entities.dart';
+import 'package:namma_chat/features/canvas/presentation/bloc/canvas_list_bloc.dart';
+import 'package:namma_chat/features/canvas/presentation/widgets/canvas_home_view.dart';
 import 'package:namma_chat/features/chat/domain/entities/attachment_data.dart';
 import 'package:namma_chat/features/chat/domain/entities/conversation_entity.dart';
 import 'package:namma_chat/features/chat/domain/entities/group_member.dart';
 import 'package:namma_chat/features/chat/domain/entities/message_entity.dart';
+import 'package:namma_chat/features/chat/domain/entities/reaction_catalog.dart';
 import 'package:namma_chat/features/chat/presentation/bloc/chat_list_bloc.dart';
 import 'package:namma_chat/features/chat/presentation/bloc/chat_room_bloc.dart';
 import 'package:namma_chat/features/chat/presentation/services/attachment_picker.dart';
 import 'package:namma_chat/features/chat/presentation/widgets/attach_sheet.dart';
+import 'package:namma_chat/features/chat/presentation/widgets/create_poll_sheet.dart';
+import 'package:namma_chat/features/chat/presentation/widgets/doodle_sheet.dart';
 import 'package:namma_chat/features/chat/presentation/widgets/message_actions_sheet.dart';
 import 'package:namma_chat/features/chat/presentation/widgets/message_attachment_view.dart';
+import 'package:namma_chat/features/chat/presentation/widgets/reaction_details_sheet.dart';
 import 'package:namma_chat/features/chat/presentation/widgets/voice_recorder_bar.dart';
+import 'package:namma_chat/features/secret/presentation/bloc/secret_space_bloc.dart';
+import 'package:namma_chat/features/secret/presentation/widgets/secret_space_view.dart';
 import 'package:namma_chat/features/settings/domain/entities/settings_entity.dart';
 import 'package:namma_chat/features/settings/presentation/cubit/settings_cubit.dart';
 import 'package:namma_chat/injection_container.dart';
@@ -66,6 +77,8 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
   String _query = '';
   int _matchPos = 0;
   int _lastCount = 0;
+  String? _activeBurstEmoji;
+  int _activeBurstKey = 0;
 
   /// text after "@" while the user is typing a mention (null = not mentioning)
   String? _mentionQuery;
@@ -202,7 +215,13 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
 
   // ---------------- sending ----------------
 
-  void _send(String text) {
+  Future<void> _send(String text) async {
+    final secretBloc = context.read<SecretSpaceBloc>();
+    if (await secretBloc.tryUnlock(text)) {
+      _input.clear();
+      return;
+    }
+    if (!mounted) return;
     final bloc = context.read<ChatRoomBloc>();
     if (_smartReplies.isNotEmpty) {
       setState(() => _smartReplies = const []);
@@ -241,6 +260,55 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
     }
     final kind = await showAttachSheet(context);
     if (kind == null || !mounted) return;
+    if (kind == AttachKind.canvas) {
+      await _attachCanvas();
+      return;
+    }
+    if (kind == AttachKind.poll) {
+      final poll = await showCreatePollSheet(context);
+      if (poll != null && mounted) {
+        context.read<ChatRoomBloc>().add(
+              ChatAttachmentSent(
+                AttachmentData(type: MessageType.poll, path: '', poll: poll),
+                caption: poll.question,
+              ),
+            );
+      }
+      return;
+    }
+    if (kind == AttachKind.doodle) {
+      final path = await showDoodleSheet(context, title: 'Send doodle');
+      if (path != null && mounted) {
+        context.read<ChatRoomBloc>().add(
+              ChatAttachmentSent(
+                AttachmentData(
+                  type: MessageType.image,
+                  path: path,
+                  fileName: 'doodle.png',
+                  isDoodle: true,
+                ),
+              ),
+            );
+      }
+      return;
+    }
+    if (kind == AttachKind.puzzle) {
+      final isGroup = context
+              .read<ChatListBloc>()
+              .state
+              .conversations
+              .where((c) => c.id == widget.conversationId)
+              .firstOrNull
+              ?.isGroup ??
+          false;
+      final sent = await context.push<bool>(
+        '/puzzle/create?chatId=${widget.conversationId}&group=${isGroup ? 1 : 0}',
+      );
+      if (sent == true && mounted) {
+        context.read<ChatRoomBloc>().add(const ChatRoomRefreshed());
+      }
+      return;
+    }
     try {
       final data = await AttachmentPicker.pick(kind);
       if (data == null || !mounted) return;
@@ -252,6 +320,62 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
         AppSnackBar.show(context, 'Could not attach the file', isError: true);
       }
     }
+  }
+
+  Future<void> _attachCanvas() async {
+    final boards = context.read<CanvasListBloc>().state.boards;
+    final picked = await showModalBottomSheet<CanvasBoard>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: context.palette.surface,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: AppColors.lavender,
+                child: Icon(Icons.add_rounded, color: AppColors.ink),
+              ),
+              title: const Text('Create new canvas',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+              onTap: () {
+                Navigator.pop(ctx);
+                showCreateCanvasSheet(context);
+              },
+            ),
+            if (boards.isNotEmpty) const Divider(height: 1),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: boards.length,
+                itemBuilder: (_, i) {
+                  final b = boards[i];
+                  return ListTile(
+                    leading: const Icon(Icons.draw_outlined,
+                        color: AppColors.lavenderDark),
+                    title: Text(b.title,
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                    onTap: () => Navigator.pop(ctx, b),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    context.read<ChatRoomBloc>().add(
+          ChatAttachmentSent(
+            AttachmentData(
+              type: MessageType.canvas,
+              path: picked.thumbnailPath ?? '',
+              fileName: picked.id,
+            ),
+            caption: picked.title,
+          ),
+        );
   }
 
   void _sendVoice(String path, int durationMs) {
@@ -273,6 +397,11 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
   Widget build(BuildContext context) {
     final conversation = context.select(
       (ChatListBloc b) => b.state.byId(widget.conversationId),
+    );
+    final settings = context.watch<SettingsCubit>().state;
+    final myBubbleColor = BubbleColors.colorAt(
+      settings.bubbleColorIndex,
+      Theme.of(context).brightness,
     );
     final otherName = conversation?.name ?? 'Chat';
 
@@ -298,7 +427,11 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
           actions: _searching
               ? _buildSearchActions(state, matches)
               : _buildHeaderActions(context, conversation),
-          body: BlocBuilder<SettingsCubit, SettingsEntity>(
+          body: BlocBuilder<SecretSpaceBloc, SecretSpaceState>(
+            buildWhen: (p, c) => p.isUnlocked != c.isUnlocked,
+            builder: (context, secret) => secret.isUnlocked
+                ? const SecretSpaceView()
+                : BlocBuilder<SettingsCubit, SettingsEntity>(
             buildWhen: (p, c) => p.wallpaperIndex != c.wallpaperIndex,
             builder: (context, settings) => ColoredBox(
               color: ChatWallpapers.colorAt(
@@ -360,6 +493,17 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
                         }
                       },
                     ),
+                    // 3) animated reaction burst overlay
+                    BlocListener<ChatRoomBloc, ChatRoomState>(
+                      listenWhen: (p, c) =>
+                          p.burstTick != c.burstTick && c.burstEmoji != null,
+                      listener: (context, s) {
+                        setState(() {
+                          _activeBurstEmoji = s.burstEmoji;
+                          _activeBurstKey = s.burstTick;
+                        });
+                      },
+                    ),
                   ],
                   child: Column(
                     children: [
@@ -374,6 +518,7 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
                               positions: _positions,
                               query: _searching ? _query : '',
                               currentMatchIndex: currentMatch,
+                              myBubbleColor: myBubbleColor,
                               onFillInput: (t) {
                                 _input.text = t;
                                 _focus.requestFocus();
@@ -390,22 +535,45 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
                                   child: const Icon(Icons.keyboard_arrow_down_rounded),
                                 ),
                               ),
+                            if (_activeBurstEmoji != null)
+                              Positioned.fill(
+                                child: ReactionBurstOverlay(
+                                  key: ValueKey(_activeBurstKey),
+                                  glyph: _activeBurstEmoji!,
+                                  onDone: () {
+                                    if (mounted) {
+                                      setState(() => _activeBurstEmoji = null);
+                                    }
+                                  },
+                                ),
+                              ),
                           ],
                         ),
                       ),
-                      _buildBottom(state, conversation, otherName),
+                      _buildBottom(
+                        state,
+                        conversation,
+                        otherName,
+                        smartEnabled: settings.smartRepliesEnabled,
+                      ),
                     ],
                   ),
                 ),
               ),
             ),
           ),
+          ),
         );
       },
     );
   }
 
-  Widget _buildBottom(ChatRoomState state, ConversationEntity? conversation, String name) {
+  Widget _buildBottom(
+    ChatRoomState state,
+    ConversationEntity? conversation,
+    String name, {
+    required bool smartEnabled,
+  }) {
     if (conversation?.isGroup ?? false) {
       if (conversation!.hasLeft) {
         return _InfoBar(
@@ -436,9 +604,6 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
         },
       );
     }
-    final smartEnabled = context.select<SettingsCubit, bool>(
-      (c) => c.state.smartRepliesEnabled,
-    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -818,12 +983,30 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
                       .read<ChatListBloc>()
                       .add(ChatBlockToggled(conversation.id));
                 }
+              case 'challenge':
+                final list = ReactionCatalog.animated;
+                final emoji =
+                    list[math.Random().nextInt(list.length)].glyph;
+                context.read<ChatRoomBloc>().add(
+                      ChatAttachmentSent(
+                        AttachmentData(
+                          type: MessageType.challenge,
+                          path: '',
+                          challenge: ChallengeData(
+                            emoji: emoji,
+                            createdAt: DateTime.now(),
+                          ),
+                        ),
+                        caption: emoji,
+                      ),
+                    );
             }
           },
           itemBuilder: (_) => [
             const PopupMenuItem(value: 'search', child: Text('Search in chat')),
             const PopupMenuItem(value: 'summarize', child: Text('Summarize chat')),
             const PopupMenuItem(value: 'tasks', child: Text('Extract tasks')),
+            const PopupMenuItem(value: 'challenge', child: Text('Reaction challenge')),
             const PopupMenuItem(value: 'info', child: Text('Chat info')),
             PopupMenuItem(
               value: 'mute',
@@ -853,6 +1036,7 @@ class _MessageList extends StatelessWidget {
     required this.positions,
     required this.query,
     required this.currentMatchIndex,
+    required this.myBubbleColor,
     required this.onFillInput,
   });
 
@@ -863,6 +1047,7 @@ class _MessageList extends StatelessWidget {
   final ItemPositionsListener positions;
   final String query;
   final int currentMatchIndex;
+  final Color myBubbleColor;
   final ValueChanged<String> onFillInput;
 
   BubbleTicks _ticks(MessageStatus s) => switch (s) {
@@ -942,7 +1127,17 @@ class _MessageList extends StatelessWidget {
             isDeleted: m.isDeleted,
             isStarred: m.isStarred,
             reactions: m.reactions.values.toList(),
+            voiceReactions: m.voiceReactions,
+            doodleReactions: m.doodleReactions,
+            onReactionTap: () => showReactionDetailsSheet(
+              context,
+              m,
+              onRemoveMine: () => context.read<ChatRoomBloc>().add(
+                    ChatReactionToggled(m.id, m.reactions['me'] ?? ''),
+                  ),
+            ),
             attachment: m.hasAttachment ? MessageAttachmentView(message: m) : null,
+            myBubbleColor: myBubbleColor,
             highlight: query,
             isCurrentMatch: msgIndex == currentMatchIndex,
             onLongPress: () => showMessageActions(

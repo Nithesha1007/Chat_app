@@ -12,6 +12,10 @@ import 'package:namma_chat/features/auth/presentation/pages/login_page.dart';
 import 'package:namma_chat/features/auth/presentation/pages/signup_page.dart';
 import 'package:namma_chat/features/calls/presentation/pages/call_page.dart';
 import 'package:namma_chat/features/calls/presentation/pages/incoming_call_page.dart';
+import 'package:namma_chat/features/canvas/presentation/bloc/canvas_editor_bloc.dart';
+import 'package:namma_chat/features/canvas/presentation/pages/canvas_editor_page.dart';
+import 'package:namma_chat/features/canvas/presentation/pages/canvas_history_page.dart';
+import 'package:namma_chat/features/canvas/presentation/pages/canvas_templates_page.dart';
 import 'package:namma_chat/features/chat/presentation/bloc/chat_info_bloc.dart';
 import 'package:namma_chat/features/chat/presentation/bloc/chat_list_bloc.dart';
 import 'package:namma_chat/features/chat/presentation/bloc/chat_room_bloc.dart';
@@ -19,6 +23,7 @@ import 'package:namma_chat/features/chat/presentation/bloc/starred_messages_bloc
 import 'package:namma_chat/features/chat/presentation/pages/chat_info_page.dart';
 import 'package:namma_chat/features/chat/presentation/pages/create_group_page.dart';
 import 'package:namma_chat/features/chat/presentation/pages/group_info_page.dart';
+import 'package:namma_chat/features/chat/presentation/pages/reaction_stats_page.dart';
 import 'package:namma_chat/features/notifications/presentation/pages/notifications_page.dart';
 import 'package:namma_chat/features/chat/presentation/pages/starred_messages_page.dart';
 import 'package:namma_chat/features/chat/presentation/pages/archived_chats_page.dart';
@@ -34,6 +39,16 @@ import 'package:namma_chat/features/settings/presentation/pages/privacy_page.dar
 import 'package:namma_chat/features/home/presentation/pages/main_shell.dart';
 import 'package:namma_chat/features/onboarding/presentation/cubit/onboarding_cubit.dart';
 import 'package:namma_chat/features/onboarding/presentation/pages/onboarding_page.dart';
+import 'package:namma_chat/features/puzzles/presentation/pages/create_puzzle_page.dart';
+import 'package:namma_chat/features/puzzles/presentation/pages/puzzle_solver_page.dart';
+import 'package:namma_chat/features/rooms/presentation/pages/avatar_editor_page.dart';
+import 'package:namma_chat/features/rooms/presentation/pages/create_room_wizard_page.dart';
+import 'package:namma_chat/features/rooms/presentation/pages/room_page.dart';
+import 'package:namma_chat/features/rooms/presentation/pages/room_settings_page.dart';
+import 'package:namma_chat/features/rooms/presentation/widgets/rooms_home_view.dart';
+import 'package:namma_chat/features/secret/presentation/bloc/secret_space_bloc.dart';
+import 'package:namma_chat/features/secret/presentation/cubit/secret_setup_cubit.dart';
+import 'package:namma_chat/features/secret/presentation/pages/secret_space_setup_page.dart';
 import 'package:namma_chat/features/splash/presentation/cubit/splash_cubit.dart';
 import 'package:namma_chat/features/splash/presentation/pages/splash_page.dart';
 import 'package:namma_chat/features/storage/presentation/bloc/storage_bloc.dart';
@@ -92,13 +107,21 @@ class AppRouter {
           final id = state.pathParameters['id']!;
           // unread count when opening -> "N unread messages" line
           final unread = context.read<ChatListBloc>().state.byId(id)?.unreadCount ?? 0;
-          return BlocProvider(
-            create: (_) => sl<ChatRoomBloc>()
-              ..add(ChatRoomStarted(
-                id,
-                unreadCount: unread,
-                jumpToMessageId: state.uri.queryParameters['msg'], // from search / starred
-              )),
+          return MultiBlocProvider(
+            providers: [
+              BlocProvider(
+                create: (_) => sl<ChatRoomBloc>()
+                  ..add(ChatRoomStarted(
+                    id,
+                    unreadCount: unread,
+                    jumpToMessageId: state.uri.queryParameters['msg'], // from search / starred
+                  )),
+              ),
+              BlocProvider(
+                create: (_) =>
+                    sl<SecretSpaceBloc>()..add(SecretSpaceInitialized(id)),
+              ),
+            ],
             child: ChatRoomPage(conversationId: id),
           );
         },
@@ -138,6 +161,13 @@ class AppRouter {
       ),
       GoRoute(path: '/appearance', builder: (c, s) => const AppearancePage()),
       GoRoute(path: '/privacy', builder: (c, s) => const PrivacyPage()),
+      GoRoute(
+        path: '/secret-space',
+        builder: (context, state) => BlocProvider(
+          create: (_) => sl<SecretSetupCubit>()..load(),
+          child: const SecretSpaceSetupPage(),
+        ),
+      ),
       GoRoute(path: '/notifications', builder: (c, s) => const NotificationsPage()),
       GoRoute(
         path: '/notification-sound',
@@ -203,6 +233,69 @@ class AppRouter {
             isVideo: q['video'] == '1',
           );
         },
+      ),
+      GoRoute(
+        path: '/canvas/templates',
+        builder: (_, __) => const CanvasTemplatesPage(),
+      ),
+      GoRoute(
+        path: '/canvas/:id',
+        builder: (context, state) {
+          final id = state.pathParameters['id']!;
+          return BlocProvider(
+            create: (_) =>
+                sl<CanvasEditorBloc>()..add(CanvasEditorStarted(id)),
+            child: CanvasEditorPage(boardId: id),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/canvas/:id/history',
+        builder: (context, state) =>
+            CanvasHistoryPage(boardId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/chat/:id/reaction-stats',
+        builder: (context, state) => ReactionStatsPage(
+          conversationId: state.pathParameters['id']!,
+          isGroup: state.uri.queryParameters['group'] == '1',
+        ),
+      ),
+      GoRoute(
+        path: '/puzzle/create',
+        builder: (context, state) => CreatePuzzlePage(
+          chatId: state.uri.queryParameters['chatId'] ?? '',
+          isGroup: state.uri.queryParameters['group'] == '1',
+        ),
+      ),
+      GoRoute(
+        path: '/puzzle/solve/:messageId',
+        builder: (context, state) => PuzzleSolverPage(
+          messageId: state.pathParameters['messageId']!,
+          chatId: state.uri.queryParameters['chatId'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: '/rooms/avatar',
+        builder: (_, __) => const AvatarEditorPage(),
+      ),
+      GoRoute(
+        path: '/rooms/create',
+        builder: (_, __) => const CreateRoomWizardPage(),
+      ),
+      GoRoute(
+        path: '/rooms/mine',
+        builder: (_, __) => const YourRoomsGridPage(),
+      ),
+      GoRoute(
+        path: '/rooms/:id',
+        builder: (context, state) =>
+            RoomPage(roomId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/rooms/:id/settings',
+        builder: (context, state) =>
+            RoomSettingsPage(roomId: state.pathParameters['id']!),
       ),
     ],
   );

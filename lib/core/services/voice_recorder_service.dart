@@ -33,6 +33,17 @@ class VoiceRecorderService {
     return RecordedVoice(path, _watch.elapsedMilliseconds);
   }
 
+  /// Normalized microphone amplitude in 0.0..1.0 for live waveforms.
+  Future<double> getAmplitudeNorm() async {
+    try {
+      final amp = await _recorder.getAmplitude();
+      // amp.current is typically in dBFS (-60..0)
+      return ((amp.current + 50) / 50).clamp(0.08, 1.0);
+    } catch (_) {
+      return 0.2;
+    }
+  }
+
   /// Stop and throw the recording away.
   Future<void> cancel() async {
     _watch.stop();

@@ -3,7 +3,17 @@ import 'package:namma_chat/core/config/feature_flags.dart';
 import 'package:namma_chat/core/theme/app_colors.dart';
 import 'package:namma_chat/core/theme/app_palette.dart';
 
-enum AttachKind { cameraPhoto, cameraVideo, galleryPhoto, galleryVideo, document }
+enum AttachKind {
+  cameraPhoto,
+  cameraVideo,
+  galleryPhoto,
+  galleryVideo,
+  document,
+  canvas,
+  poll,
+  doodle,
+  puzzle,
+}
 
 /// Paperclip button -> choose what to send.
 Future<AttachKind?> showAttachSheet(BuildContext context) {
@@ -93,7 +103,16 @@ Future<AttachKind?> showAttachSheet(BuildContext context) {
                   for (final c in collab)
                     InkWell(
                       borderRadius: BorderRadius.circular(16),
-                      onTap: () => Navigator.pop(sheetContext),
+                      onTap: () => Navigator.pop(
+                        sheetContext,
+                        switch (c.$2) {
+                          'Canvas' => AttachKind.canvas,
+                          'Poll' => AttachKind.poll,
+                          'Doodle' => AttachKind.doodle,
+                          'Puzzle' => AttachKind.puzzle,
+                          _ => null,
+                        },
+                      ),
                       child: SizedBox(
                         width: 84,
                         child: Column(

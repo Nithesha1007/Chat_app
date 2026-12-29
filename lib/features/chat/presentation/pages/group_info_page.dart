@@ -306,6 +306,12 @@ class GroupInfoPage extends StatelessWidget {
                     label: 'Starred messages',
                     onTap: () => context.push('/starred'),
                   ),
+                  SettingsTile(
+                    icon: Icons.emoji_emotions_outlined,
+                    label: 'Reaction stats',
+                    onTap: () =>
+                        context.push('/chat/${c.id}/reaction-stats?group=1'),
+                  ),
                   SwitchTile(
                     title: 'Mute notifications',
                     value: c.isMuted,

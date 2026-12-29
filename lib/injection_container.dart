@@ -1,5 +1,6 @@
 import 'package:get_it/get_it.dart';
 import 'package:namma_chat/core/services/audio_playback_controller.dart';
+import 'package:namma_chat/core/services/crypto_service.dart';
 import 'package:namma_chat/core/services/local_data_cleaner.dart';
 import 'package:namma_chat/core/services/notification_sound_service.dart';
 import 'package:namma_chat/features/ai/data/datasources/ai_mock_data_source.dart';
@@ -25,8 +26,15 @@ import 'package:namma_chat/features/calls/data/repositories/calls_repository_imp
 import 'package:namma_chat/features/calls/domain/repositories/calls_repository.dart';
 import 'package:namma_chat/features/calls/domain/usecases/calls_usecases.dart';
 import 'package:namma_chat/features/calls/presentation/bloc/calls_bloc.dart';
+import 'package:namma_chat/features/canvas/data/datasources/canvas_local_data_source.dart';
+import 'package:namma_chat/features/canvas/data/repositories/canvas_repository_impl.dart';
+import 'package:namma_chat/features/canvas/domain/repositories/canvas_repository.dart';
+import 'package:namma_chat/features/canvas/domain/usecases/canvas_usecases.dart';
+import 'package:namma_chat/features/canvas/presentation/bloc/canvas_editor_bloc.dart';
+import 'package:namma_chat/features/canvas/presentation/bloc/canvas_list_bloc.dart';
 import 'package:namma_chat/features/auth/presentation/cubit/change_password_cubit.dart';
 import 'package:namma_chat/features/chat/data/datasources/chat_local_data_source.dart';
+import 'package:namma_chat/features/chat/data/datasources/reaction_prefs_store.dart';
 import 'package:namma_chat/features/chat/data/repositories/chat_repository_impl.dart';
 import 'package:namma_chat/features/chat/domain/repositories/chat_repository.dart';
 import 'package:namma_chat/features/chat/domain/usecases/chat_usecases.dart';
@@ -53,6 +61,20 @@ import 'package:namma_chat/features/onboarding/domain/repositories/onboarding_re
 import 'package:namma_chat/features/onboarding/domain/usecases/complete_onboarding.dart';
 import 'package:namma_chat/features/onboarding/domain/usecases/is_onboarding_completed.dart';
 import 'package:namma_chat/features/onboarding/presentation/cubit/onboarding_cubit.dart';
+import 'package:namma_chat/features/puzzles/data/datasources/puzzle_local_data_source.dart';
+import 'package:namma_chat/features/puzzles/data/repositories/puzzle_repository_impl.dart';
+import 'package:namma_chat/features/puzzles/domain/repositories/puzzle_repository.dart';
+import 'package:namma_chat/features/puzzles/domain/usecases/puzzle_usecases.dart';
+import 'package:namma_chat/features/rooms/data/datasources/room_local_data_source.dart';
+import 'package:namma_chat/features/rooms/data/repositories/room_repository_impl.dart';
+import 'package:namma_chat/features/rooms/domain/repositories/room_repository.dart';
+import 'package:namma_chat/features/rooms/domain/usecases/room_usecases.dart';
+import 'package:namma_chat/features/secret/data/datasources/secret_local_data_source.dart';
+import 'package:namma_chat/features/secret/data/repositories/secret_repository_impl.dart';
+import 'package:namma_chat/features/secret/domain/repositories/secret_repository.dart';
+import 'package:namma_chat/features/secret/domain/usecases/secret_usecases.dart';
+import 'package:namma_chat/features/secret/presentation/bloc/secret_space_bloc.dart';
+import 'package:namma_chat/features/secret/presentation/cubit/secret_setup_cubit.dart';
 import 'package:namma_chat/features/settings/data/datasources/settings_local_data_source.dart';
 import 'package:namma_chat/features/settings/data/repositories/settings_repository_impl.dart';
 import 'package:namma_chat/features/settings/domain/repositories/settings_repository.dart';
@@ -87,6 +109,14 @@ Future<void> initDependencies() async {
       () => StoriesLocalDataSourceImpl(sl()));
   sl.registerLazySingleton<CallsDataSource>(
       () => CallsLocalDataSourceImpl(sl()));
+  sl.registerLazySingleton<SecretDataSource>(
+      () => SecretLocalDataSourceImpl(sl(), sl()));
+  sl.registerLazySingleton<CanvasDataSource>(
+      () => CanvasLocalDataSourceImpl(sl()));
+  sl.registerLazySingleton<PuzzleDataSource>(
+      () => PuzzleLocalDataSourceImpl(sl(), sl()));
+  sl.registerLazySingleton<RoomDataSource>(
+      () => RoomLocalDataSourceImpl(sl()));
 
   // ---------- Repositories ----------
   sl.registerLazySingleton<AuthRepository>(() => AuthRepositoryImpl(sl()));
@@ -101,12 +131,21 @@ Future<void> initDependencies() async {
       () => StoriesRepositoryImpl(sl()));
   sl.registerLazySingleton<CallsRepository>(
       () => CallsRepositoryImpl(sl()));
+  sl.registerLazySingleton<SecretRepository>(
+      () => SecretRepositoryImpl(sl()));
+  sl.registerLazySingleton<CanvasRepository>(
+      () => CanvasRepositoryImpl(sl()));
+  sl.registerLazySingleton<PuzzleRepository>(
+      () => PuzzleRepositoryImpl(sl()));
+  sl.registerLazySingleton<RoomRepository>(
+      () => RoomRepositoryImpl(sl()));
 
   // ---------- Services (shared by many screens) ----------
   sl.registerLazySingleton(() => AudioPlaybackController());
   sl.registerLazySingleton(() => NotificationSoundService());
   sl.registerLazySingleton(() => AppLockCubit());
   sl.registerLazySingleton(() => LocalDataCleaner(sl()));
+  sl.registerLazySingleton(() => CryptoService());
 
   // ---------- Use cases ----------
   sl.registerLazySingleton(() => LoginUser(sl()));
@@ -131,6 +170,42 @@ Future<void> initDependencies() async {
   sl.registerLazySingleton(() => EditMessage(sl()));
   sl.registerLazySingleton(() => DeleteMessage(sl()));
   sl.registerLazySingleton(() => ToggleReaction(sl()));
+  sl.registerLazySingleton(() => AddVoiceReaction(sl()));
+  sl.registerLazySingleton(() => AddDoodleReaction(sl()));
+  sl.registerLazySingleton(() => VotePoll(sl()));
+  sl.registerLazySingleton(() => RecordChallengeTap(sl()));
+  sl.registerLazySingleton(() => ReactionPrefsStore(sl()));
+
+  sl.registerLazySingleton(() => GetBoards(sl()));
+  sl.registerLazySingleton(() => CreateBoard(sl()));
+  sl.registerLazySingleton(() => SaveBoard(sl()));
+  sl.registerLazySingleton(() => DeleteBoard(sl()));
+  sl.registerLazySingleton(() => DuplicateBoard(sl()));
+  sl.registerLazySingleton(() => RenameBoard(sl()));
+  sl.registerLazySingleton(() => GetVersions(sl()));
+  sl.registerLazySingleton(() => SaveVersion(sl()));
+  sl.registerLazySingleton(() => RestoreVersion(sl()));
+  sl.registerLazySingleton(() => AddCanvasMember(sl()));
+  sl.registerLazySingleton(() => RemoveCanvasMember(sl()));
+
+  sl.registerLazySingleton(() => CreatePuzzleMessage(sl()));
+  sl.registerLazySingleton(() => SolvePuzzle(sl()));
+  sl.registerLazySingleton(() => RequestHint(sl()));
+  sl.registerLazySingleton(() => GetPuzzleHistory(sl()));
+  sl.registerLazySingleton(() => GetPuzzleStats(sl()));
+
+  sl.registerLazySingleton(() => GetRooms(sl()));
+  sl.registerLazySingleton(() => CreateRoom(sl()));
+  sl.registerLazySingleton(() => UpdateRoom(sl()));
+  sl.registerLazySingleton(() => DeleteRoom(sl()));
+  sl.registerLazySingleton(() => JoinRoom(sl()));
+  sl.registerLazySingleton(() => LeaveRoom(sl()));
+  sl.registerLazySingleton(() => SaveAvatar(sl()));
+  sl.registerLazySingleton(() => GetAvatar(sl()));
+  sl.registerLazySingleton(() => KickMember(sl()));
+  sl.registerLazySingleton(() => MuteMember(sl()));
+  sl.registerLazySingleton(() => SetMemberRole(sl()));
+  sl.registerLazySingleton(() => ReportMember(sl()));
   sl.registerLazySingleton(() => UpdateMessageStatus(sl()));
   sl.registerLazySingleton(() => ToggleStar(sl()));
   sl.registerLazySingleton(() => GetStarredMessages(sl()));
@@ -174,6 +249,17 @@ Future<void> initDependencies() async {
   sl.registerLazySingleton(() => AddCall(sl()));
   sl.registerLazySingleton(() => DeleteCall(sl()));
   sl.registerLazySingleton(() => ClearCalls(sl()));
+
+  sl.registerLazySingleton(() => IsSecretSetUp(sl()));
+  sl.registerLazySingleton(() => SetSecretCodeWord(sl()));
+  sl.registerLazySingleton(() => VerifySecretCodeWord(sl()));
+  sl.registerLazySingleton(() => ChangeSecretCodeWord(sl()));
+  sl.registerLazySingleton(() => RemoveSecretSpace(sl()));
+  sl.registerLazySingleton(() => ListSecretChatIds(sl()));
+  sl.registerLazySingleton(() => GetSecretMessages(sl()));
+  sl.registerLazySingleton(() => SendSecretMessage(sl()));
+  sl.registerLazySingleton(() => DeleteSecretMessage(sl()));
+  sl.registerLazySingleton(() => ClearSecretMessages(sl()));
 
   sl.registerLazySingleton(() => GetAiReply(sl()));
   sl.registerLazySingleton(() => RunAiTool(sl()));
@@ -226,6 +312,10 @@ Future<void> initDependencies() async {
         updateMessageStatus: sl(),
         toggleStar: sl(),
         saveTranscript: sl(),
+        addVoiceReaction: sl(),
+        addDoodleReaction: sl(),
+        votePoll: sl(),
+        recordChallengeTap: sl(),
       ));
   sl.registerFactory(() => ChatInfoBloc(sl()));
   sl.registerFactory(() => StarredMessagesBloc(
@@ -263,4 +353,27 @@ Future<void> initDependencies() async {
   sl.registerFactory(() => AiBloc(sl()));
   sl.registerFactory(() => AiToolsCubit(sl()));
   sl.registerFactory(() => SelectedChatCubit());
+  sl.registerFactory(() => SecretSpaceBloc(
+        isSetUp: sl(),
+        verify: sl(),
+        getMessages: sl(),
+        sendMessage: sl(),
+        deleteMessage: sl(),
+        clearMessages: sl(),
+      ));
+  sl.registerFactory(() => SecretSetupCubit(
+        listSetupChatIds: sl(),
+        setCodeWord: sl(),
+        changeCodeWord: sl(),
+        removeSecretSpace: sl(),
+        sendSecretMessage: sl(),
+      ));
+  sl.registerFactory(() => CanvasListBloc(
+        getBoards: sl(),
+        createBoard: sl(),
+        deleteBoard: sl(),
+        duplicateBoard: sl(),
+        renameBoard: sl(),
+      ));
+  sl.registerFactory(() => CanvasEditorBloc(sl()));
 }

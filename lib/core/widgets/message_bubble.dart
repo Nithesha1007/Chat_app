@@ -1,12 +1,17 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:namma_chat/core/services/audio_playback_controller.dart';
 import 'package:namma_chat/core/theme/app_colors.dart';
 import 'package:namma_chat/core/theme/app_palette.dart';
 import 'package:namma_chat/core/theme/bubble_colors.dart';
 import 'package:namma_chat/core/utils/date_formatter.dart';
+import 'package:namma_chat/features/chat/domain/entities/message_entity.dart';
+import 'package:namma_chat/features/chat/presentation/pages/image_viewer_page.dart';
 import 'package:namma_chat/features/settings/presentation/cubit/settings_cubit.dart';
+import 'package:namma_chat/injection_container.dart';
 
 /// Tick icon state. Kept here so the widget has no feature dependency.
 enum BubbleTicks { sent, delivered, seen }
@@ -35,6 +40,9 @@ class MessageBubble extends StatelessWidget {
     this.onLongPress,
     this.myBubbleColor,
     this.showMeta = true,
+    this.voiceReactions = const [],
+    this.doodleReactions = const [],
+    this.onReactionTap,
   });
 
   final String text;
@@ -56,6 +64,9 @@ class MessageBubble extends StatelessWidget {
   final VoidCallback? onLongPress;
   final Color? myBubbleColor;
   final bool showMeta;
+  final List<VoiceReaction> voiceReactions;
+  final List<DoodleReaction> doodleReactions;
+  final VoidCallback? onReactionTap;
 
   @override
   Widget build(BuildContext context) {
@@ -63,10 +74,11 @@ class MessageBubble extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     final palette = context.palette;
     final brightness = Theme.of(context).brightness;
-    final bubbleIdx = context.select<SettingsCubit, int>(
-      (c) => c.state.bubbleColorIndex,
-    );
-    final meColor = myBubbleColor ?? BubbleColors.colorAt(bubbleIdx, brightness);
+    final meColor = myBubbleColor ??
+        BubbleColors.colorAt(
+          context.read<SettingsCubit>().state.bubbleColorIndex,
+          brightness,
+        );
     final muted = palette.textSecondary;
 
     return Align(
@@ -161,7 +173,60 @@ class MessageBubble extends StatelessWidget {
             if (reactions.isNotEmpty)
               Transform.translate(
                 offset: const Offset(0, -6),
-                child: _ReactionChip(reactions: reactions),
+                child: GestureDetector(
+                  onTap: onReactionTap,
+                  child: _ReactionChip(reactions: reactions),
+                ),
+              ),
+            if (voiceReactions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final vr in voiceReactions)
+                      _VoiceReactionPill(reaction: vr),
+                  ],
+                ),
+              ),
+            if (doodleReactions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final dr in doodleReactions)
+                      if (File(dr.path).existsSync())
+                        GestureDetector(
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ImageViewerPage(
+                                path: dr.path,
+                                title: dr.user == 'me'
+                                    ? 'Your doodle'
+                                    : '${dr.user}\'s doodle',
+                              ),
+                            ),
+                          ),
+                          child: Container(
+                            width: 64,
+                            height: 64,
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: palette.border),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Image.file(
+                              File(dr.path),
+                              fit: BoxFit.contain,
+                            ),
+                          ),
+                        ),
+                  ],
+                ),
               ),
             if (showMeta)
               Padding(
@@ -272,16 +337,107 @@ class _ReactionChip extends StatelessWidget {
     final palette = context.palette;
     final unique = reactions.toSet().toList();
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: palette.border.withValues(alpha: 0.6)),
       ),
-      child: Text(
-        reactions.length > 1 ? '${unique.join()} ${reactions.length}' : unique.join(),
-        style: const TextStyle(fontSize: 14),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final g in unique.take(4))
+            Padding(
+              padding: const EdgeInsets.only(right: 2),
+              child: g.startsWith('sticker:')
+                  ? (File(g.substring('sticker:'.length)).existsSync()
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: Image.file(
+                            File(g.substring('sticker:'.length)),
+                            width: 18,
+                            height: 18,
+                            fit: BoxFit.cover,
+                          ),
+                        )
+                      : const Icon(Icons.broken_image_outlined, size: 16))
+                  : Text(g, style: const TextStyle(fontSize: 14)),
+            ),
+          if (reactions.length > 1)
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              transitionBuilder: (child, anim) =>
+                  ScaleTransition(scale: anim, child: child),
+              child: Text(
+                ' ${reactions.length}',
+                key: ValueKey(reactions.length),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: palette.textSecondary,
+                ),
+              ),
+            ),
+        ],
       ),
+    );
+  }
+}
+
+class _VoiceReactionPill extends StatelessWidget {
+  const _VoiceReactionPill({required this.reaction});
+  final VoiceReaction reaction;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final player = sl<AudioPlaybackController>();
+    final bars = reaction.waveform.isEmpty
+        ? const [0.3, 0.7, 0.5, 0.9, 0.4, 0.6, 0.8, 0.4]
+        : reaction.waveform;
+
+    return AnimatedBuilder(
+      animation: player,
+      builder: (_, __) {
+        final playing = player.playing && player.currentId == reaction.id;
+        return GestureDetector(
+          onTap: () => player.toggle(reaction.id, reaction.path),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            decoration: BoxDecoration(
+              color: p.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: p.border),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  size: 18,
+                  color: AppColors.lavenderDark,
+                ),
+                const SizedBox(width: 4),
+                for (final amp in bars.take(10))
+                  Container(
+                    width: 2.5,
+                    height: 5 + amp * 12,
+                    margin: const EdgeInsets.symmetric(horizontal: 1),
+                    decoration: BoxDecoration(
+                      color: playing ? AppColors.lavenderDark : p.textSecondary,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                const SizedBox(width: 5),
+                Text(
+                  '${(reaction.durationMs / 1000).ceil()}s',
+                  style: TextStyle(fontSize: 10, color: p.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

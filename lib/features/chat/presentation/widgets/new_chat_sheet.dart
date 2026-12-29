@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:namma_chat/core/config/feature_flags.dart';
 import 'package:namma_chat/core/theme/app_colors.dart';
 import 'package:namma_chat/core/theme/app_palette.dart';
+import 'package:namma_chat/features/canvas/presentation/widgets/canvas_home_view.dart';
 import 'package:namma_chat/features/contacts/presentation/bloc/contacts_bloc.dart';
 import 'package:namma_chat/features/contacts/presentation/widgets/contact_tile.dart';
 
@@ -65,7 +66,10 @@ Future<void> showCreateSheet(BuildContext context) {
                 ),
                 title: const Text('New canvas',
                     style: TextStyle(fontWeight: FontWeight.w700)),
-                onTap: () => Navigator.pop(sheetCtx),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  showCreateCanvasSheet(context);
+                },
               ),
             if (FeatureFlags.rooms)
               ListTile(
@@ -76,7 +80,10 @@ Future<void> showCreateSheet(BuildContext context) {
                 ),
                 title: const Text('New room',
                     style: TextStyle(fontWeight: FontWeight.w700)),
-                onTap: () => Navigator.pop(sheetCtx),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  router.push('/rooms/create');
+                },
               ),
           ],
         ),

@@ -336,3 +336,88 @@ class SaveTranscript implements UseCase<void, SaveTranscriptParams> {
         transcript: p.transcript,
       );
 }
+
+class AddVoiceReactionParams extends Equatable {
+  const AddVoiceReactionParams(this.conversationId, this.messageId, this.reaction);
+  final String conversationId;
+  final String messageId;
+  final VoiceReaction reaction;
+  @override
+  List<Object?> get props => [conversationId, messageId, reaction];
+}
+
+class AddVoiceReaction implements UseCase<void, AddVoiceReactionParams> {
+  AddVoiceReaction(this._repo);
+  final ChatRepository _repo;
+  @override
+  Future<Either<Failure, void>> call(AddVoiceReactionParams p) =>
+      _repo.addVoiceReaction(
+        conversationId: p.conversationId,
+        messageId: p.messageId,
+        reaction: p.reaction,
+      );
+}
+
+class AddDoodleReactionParams extends Equatable {
+  const AddDoodleReactionParams(this.conversationId, this.messageId, this.reaction);
+  final String conversationId;
+  final String messageId;
+  final DoodleReaction reaction;
+  @override
+  List<Object?> get props => [conversationId, messageId, reaction];
+}
+
+class AddDoodleReaction implements UseCase<void, AddDoodleReactionParams> {
+  AddDoodleReaction(this._repo);
+  final ChatRepository _repo;
+  @override
+  Future<Either<Failure, void>> call(AddDoodleReactionParams p) =>
+      _repo.addDoodleReaction(
+        conversationId: p.conversationId,
+        messageId: p.messageId,
+        reaction: p.reaction,
+      );
+}
+
+class VotePollParams extends Equatable {
+  const VotePollParams(this.conversationId, this.messageId, this.optionId, {this.userKey = 'me'});
+  final String conversationId;
+  final String messageId;
+  final String optionId;
+  final String userKey;
+  @override
+  List<Object?> get props => [conversationId, messageId, optionId, userKey];
+}
+
+class VotePoll implements UseCase<void, VotePollParams> {
+  VotePoll(this._repo);
+  final ChatRepository _repo;
+  @override
+  Future<Either<Failure, void>> call(VotePollParams p) => _repo.votePoll(
+        conversationId: p.conversationId,
+        messageId: p.messageId,
+        optionId: p.optionId,
+        userKey: p.userKey,
+      );
+}
+
+class RecordChallengeTapParams extends Equatable {
+  const RecordChallengeTapParams(this.conversationId, this.messageId, this.entry);
+  final String conversationId;
+  final String messageId;
+  final ChallengeEntry entry;
+  @override
+  List<Object?> get props => [conversationId, messageId, entry];
+}
+
+class RecordChallengeTap implements UseCase<void, RecordChallengeTapParams> {
+  RecordChallengeTap(this._repo);
+  final ChatRepository _repo;
+  @override
+  Future<Either<Failure, void>> call(RecordChallengeTapParams p) =>
+      _repo.recordChallengeTap(
+        conversationId: p.conversationId,
+        messageId: p.messageId,
+        entry: p.entry,
+      );
+}

@@ -10,8 +10,9 @@ import 'package:namma_chat/features/ai/presentation/widgets/ai_sheets.dart';
 import 'package:namma_chat/features/chat/domain/entities/message_entity.dart';
 import 'package:namma_chat/features/chat/presentation/bloc/chat_list_bloc.dart';
 import 'package:namma_chat/features/chat/presentation/bloc/chat_room_bloc.dart';
-
-const _quickReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+import 'package:namma_chat/features/chat/presentation/widgets/doodle_sheet.dart';
+import 'package:namma_chat/features/chat/presentation/widgets/reaction_picker_bar.dart';
+import 'package:namma_chat/features/chat/presentation/widgets/voice_reaction_sheet.dart';
 
 /// Long press on a message: reactions + Reply / Copy / Forward / AI / Edit / Delete.
 Future<void> showMessageActions(
@@ -36,35 +37,62 @@ Future<void> showMessageActions(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (!m.isDeleted)
+            ReactionPickerBar(
+              myReaction: myReaction,
+              onSelect: (e) {
+                Navigator.pop(sheetContext);
+                room.add(ChatReactionToggled(m.id, e));
+              },
+            ),
+          if (!m.isDeleted) const Divider(),
+          if (!m.isDeleted)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  for (final e in _quickReactions)
-                    InkWell(
-                      borderRadius: BorderRadius.circular(24),
-                      onTap: () {
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.mic_none_rounded, size: 18),
+                      label: const Text('Voice reaction'),
+                      onPressed: () async {
                         Navigator.pop(sheetContext);
-                        room.add(ChatReactionToggled(m.id, e));
+                        final vr = await showVoiceReactionSheet(context);
+                        if (vr != null) {
+                          room.add(ChatVoiceReactionAdded(m.id, vr));
+                        }
                       },
-                      child: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: myReaction == e
-                              ? (Theme.of(context).brightness == Brightness.dark
-                                  ? context.palette.surfaceAlt
-                                  : AppColors.lavenderLight)
-                              : null,
-                        ),
-                        child: Text(e, style: const TextStyle(fontSize: 28)),
-                      ),
                     ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.gesture_rounded, size: 18),
+                      label: const Text('Doodle'),
+                      onPressed: () async {
+                        Navigator.pop(sheetContext);
+                        final path = await showDoodleSheet(
+                          context,
+                          replyContext: m,
+                          title: 'Doodle reaction',
+                        );
+                        if (path != null) {
+                          room.add(
+                            ChatDoodleReactionAdded(
+                              m.id,
+                              DoodleReaction(
+                                id: 'dr_${DateTime.now().microsecondsSinceEpoch}',
+                                user: 'me',
+                                path: path,
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  ),
                 ],
               ),
             ),
-          if (!m.isDeleted) const Divider(),
           if (!m.isDeleted)
             ListTile(
               leading: const Icon(Icons.reply_rounded),

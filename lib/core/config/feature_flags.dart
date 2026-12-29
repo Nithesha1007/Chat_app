@@ -1,9 +1,9 @@
 class FeatureFlags {
   FeatureFlags._();
 
-  static const bool canvas = false;
-  static const bool rooms = false;
-  static const bool puzzles = false;
-  static const bool polls = false;
-  static const bool doodles = false;
+  static const bool canvas = true;
+  static const bool rooms = true;
+  static const bool puzzles = true;
+  static const bool polls = true;
+  static const bool doodles = true;
 }

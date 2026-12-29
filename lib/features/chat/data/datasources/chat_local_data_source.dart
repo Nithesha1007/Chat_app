@@ -10,6 +10,7 @@ import 'package:namma_chat/features/chat/domain/entities/media_item.dart';
 import 'package:namma_chat/features/chat/domain/entities/message_entity.dart';
 import 'package:namma_chat/features/chat/domain/entities/message_search_result.dart';
 import 'package:namma_chat/features/chat/domain/entities/starred_message.dart';
+import 'package:namma_chat/features/puzzles/domain/entities/puzzle_entities.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Phase 1: chats and messages live on the device (SharedPreferences).
@@ -75,6 +76,32 @@ abstract class ChatDataSource {
     String conversationId,
     String messageId,
     String transcript,
+  );
+  Future<void> addVoiceReaction(
+    String conversationId,
+    String messageId,
+    VoiceReaction reaction,
+  );
+  Future<void> addDoodleReaction(
+    String conversationId,
+    String messageId,
+    DoodleReaction reaction,
+  );
+  Future<void> votePoll(
+    String conversationId,
+    String messageId,
+    String optionId,
+    String userKey,
+  );
+  Future<void> recordChallengeTap(
+    String conversationId,
+    String messageId,
+    ChallengeEntry entry,
+  );
+  Future<void> updatePuzzlePayload(
+    String conversationId,
+    String messageId,
+    PuzzlePayload payload,
   );
 }
 
@@ -240,6 +267,10 @@ class ChatLocalDataSourceImpl implements ChatDataSource {
       replyToIsMe: replyTo?.isMe ?? false,
       replyToSender: replyTo?.senderName,
       isForwarded: isForwarded,
+      isDoodle: attachment?.isDoodle ?? false,
+      poll: attachment?.poll,
+      challenge: attachment?.challenge,
+      puzzle: attachment?.puzzle,
     );
     await _mutateMessages(conversationId, (list) => [...list, message]);
     return message;
@@ -287,16 +318,32 @@ class ChatLocalDataSourceImpl implements ChatDataSource {
         (list) => [
           for (final m in list)
             if (m.id == messageId)
-              m.copyWith(
-                reactions: {
-                  ...m.reactions,
-                }..update(userKey, (old) => old == emoji ? '' : emoji, ifAbsent: () => emoji)
-                 ..removeWhere((_, v) => v.isEmpty),
-              )
+              _withToggledReaction(m, userKey, emoji)
             else
               m,
         ],
       );
+
+  MessageModel _withToggledReaction(
+    MessageModel m,
+    String userKey,
+    String emoji,
+  ) {
+    final removed = m.reactions[userKey] == emoji;
+    final nextReactions = {...m.reactions};
+    if (removed) {
+      nextReactions.remove(userKey);
+    } else {
+      nextReactions[userKey] = emoji;
+    }
+    final nextLog = m.reactionLog.where((r) => r.user != userKey).toList();
+    if (!removed) {
+      nextLog.add(
+        ReactionLogEntry(user: userKey, emoji: emoji, time: DateTime.now()),
+      );
+    }
+    return m.copyWith(reactions: nextReactions, reactionLog: nextLog);
+  }
 
   @override
   Future<void> updateStatus(String conversationId, MessageStatus status) =>
@@ -620,6 +667,127 @@ class ChatLocalDataSourceImpl implements ChatDataSource {
         (list) => [
           for (final m in list)
             m.id == messageId ? m.copyWith(transcript: transcript) : m,
+        ],
+      );
+
+  @override
+  Future<void> addVoiceReaction(
+    String conversationId,
+    String messageId,
+    VoiceReaction reaction,
+  ) =>
+      _mutateMessages(
+        conversationId,
+        (list) => [
+          for (final m in list)
+            if (m.id == messageId)
+              m.copyWith(voiceReactions: [...m.voiceReactions, reaction])
+            else
+              m,
+        ],
+      );
+
+  @override
+  Future<void> addDoodleReaction(
+    String conversationId,
+    String messageId,
+    DoodleReaction reaction,
+  ) =>
+      _mutateMessages(
+        conversationId,
+        (list) => [
+          for (final m in list)
+            if (m.id == messageId)
+              m.copyWith(doodleReactions: [...m.doodleReactions, reaction])
+            else
+              m,
+        ],
+      );
+
+  @override
+  Future<void> votePoll(
+    String conversationId,
+    String messageId,
+    String optionId,
+    String userKey,
+  ) =>
+      _mutateMessages(
+        conversationId,
+        (list) => [
+          for (final m in list)
+            if (m.id == messageId && m.poll != null)
+              _withPollVote(m, m.poll!, optionId, userKey)
+            else
+              m,
+        ],
+      );
+
+  MessageModel _withPollVote(
+    MessageModel m,
+    PollData poll,
+    String optionId,
+    String userKey,
+  ) {
+    final nextVotes = <String, List<String>>{
+      for (final e in poll.votes.entries) e.key: List.of(e.value),
+    };
+    final current = nextVotes[optionId] ?? <String>[];
+    final alreadyVoted = current.contains(userKey);
+
+    if (!poll.multipleAnswers) {
+      for (final list in nextVotes.values) {
+        list.remove(userKey);
+      }
+      if (!alreadyVoted) {
+        nextVotes[optionId] = [...(nextVotes[optionId] ?? <String>[]), userKey];
+      }
+    } else {
+      if (alreadyVoted) {
+        current.remove(userKey);
+      } else {
+        current.add(userKey);
+      }
+      nextVotes[optionId] = current;
+    }
+    return m.copyWith(poll: poll.copyWith(votes: nextVotes));
+  }
+
+  @override
+  Future<void> recordChallengeTap(
+    String conversationId,
+    String messageId,
+    ChallengeEntry entry,
+  ) =>
+      _mutateMessages(
+        conversationId,
+        (list) => [
+          for (final m in list)
+            if (m.id == messageId && m.challenge != null)
+              m.copyWith(
+                challenge: m.challenge!.copyWith(
+                  entries: [
+                    ...m.challenge!.entries
+                        .where((e) => e.user != entry.user),
+                    entry,
+                  ]..sort((a, b) => a.reactionMs.compareTo(b.reactionMs)),
+                ),
+              )
+            else
+              m,
+        ],
+      );
+
+  @override
+  Future<void> updatePuzzlePayload(
+    String conversationId,
+    String messageId,
+    PuzzlePayload payload,
+  ) =>
+      _mutateMessages(
+        conversationId,
+        (list) => [
+          for (final m in list)
+            m.id == messageId ? m.copyWith(puzzle: payload) : m,
         ],
       );
 

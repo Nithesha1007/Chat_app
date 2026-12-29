@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:namma_chat/core/usecase/usecase.dart';
 import 'package:namma_chat/features/chat/domain/entities/attachment_data.dart';
 import 'package:namma_chat/features/chat/domain/entities/message_entity.dart';
+import 'package:namma_chat/features/chat/domain/entities/reaction_catalog.dart';
 import 'package:namma_chat/features/chat/domain/usecases/chat_usecases.dart';
 
 // ---------- events ----------
@@ -127,6 +129,57 @@ class ChatTranscriptSaved extends ChatRoomEvent {
   List<Object?> get props => [messageId, transcript];
 }
 
+class ChatVoiceReactionAdded extends ChatRoomEvent {
+  const ChatVoiceReactionAdded(this.messageId, this.reaction);
+  final String messageId;
+  final VoiceReaction reaction;
+  @override
+  List<Object?> get props => [messageId, reaction];
+}
+
+class ChatDoodleReactionAdded extends ChatRoomEvent {
+  const ChatDoodleReactionAdded(this.messageId, this.reaction);
+  final String messageId;
+  final DoodleReaction reaction;
+  @override
+  List<Object?> get props => [messageId, reaction];
+}
+
+class ChatPollVoted extends ChatRoomEvent {
+  const ChatPollVoted(this.messageId, this.optionId);
+  final String messageId;
+  final String optionId;
+  @override
+  List<Object?> get props => [messageId, optionId];
+}
+
+class ChatChallengeRecorded extends ChatRoomEvent {
+  const ChatChallengeRecorded(this.messageId, this.entry);
+  final String messageId;
+  final ChallengeEntry entry;
+  @override
+  List<Object?> get props => [messageId, entry];
+}
+
+class _SimulatedFriendReacted extends ChatRoomEvent {
+  const _SimulatedFriendReacted(this.messageId, this.userKey, this.emoji);
+  final String messageId;
+  final String userKey;
+  final String emoji;
+}
+
+class _SimulatedPollVoted extends ChatRoomEvent {
+  const _SimulatedPollVoted(this.messageId, this.optionId, this.userKey);
+  final String messageId;
+  final String optionId;
+  final String userKey;
+}
+
+class ChatMuteSync extends ChatRoomEvent {
+  const ChatMuteSync(this.isMuted);
+  final bool isMuted;
+}
+
 // ---------- state ----------
 enum ChatRoomStatus { loading, success, failure }
 
@@ -141,6 +194,8 @@ class ChatRoomState extends Equatable {
     this.firstUnreadId,
     this.unreadAtOpen = 0,
     this.focusMessageId,
+    this.burstEmoji,
+    this.burstTick = 0,
   });
 
   final ChatRoomStatus status;
@@ -154,6 +209,8 @@ class ChatRoomState extends Equatable {
   final String? firstUnreadId;
   final int unreadAtOpen;
   final String? focusMessageId;
+  final String? burstEmoji;
+  final int burstTick;
 
   ChatRoomState copyWith({
     ChatRoomStatus? status,
@@ -167,6 +224,8 @@ class ChatRoomState extends Equatable {
     String? firstUnreadId,
     int? unreadAtOpen,
     String? focusMessageId,
+    String? burstEmoji,
+    int? burstTick,
   }) =>
       ChatRoomState(
         status: status ?? this.status,
@@ -178,6 +237,8 @@ class ChatRoomState extends Equatable {
         firstUnreadId: firstUnreadId ?? this.firstUnreadId,
         unreadAtOpen: unreadAtOpen ?? this.unreadAtOpen,
         focusMessageId: focusMessageId ?? this.focusMessageId,
+        burstEmoji: burstEmoji ?? this.burstEmoji,
+        burstTick: burstTick ?? this.burstTick,
       );
 
   @override
@@ -191,6 +252,8 @@ class ChatRoomState extends Equatable {
         firstUnreadId,
         unreadAtOpen,
         focusMessageId,
+        burstEmoji,
+        burstTick,
       ];
 }
 
@@ -206,6 +269,10 @@ class ChatRoomBloc extends Bloc<ChatRoomEvent, ChatRoomState> {
     required UpdateMessageStatus updateMessageStatus,
     required ToggleStar toggleStar,
     required SaveTranscript saveTranscript,
+    required AddVoiceReaction addVoiceReaction,
+    required AddDoodleReaction addDoodleReaction,
+    required VotePoll votePoll,
+    required RecordChallengeTap recordChallengeTap,
   })  : _getMessages = getMessages,
         _sendMessage = sendMessage,
         _markAsRead = markAsRead,
@@ -215,6 +282,10 @@ class ChatRoomBloc extends Bloc<ChatRoomEvent, ChatRoomState> {
         _updateStatus = updateMessageStatus,
         _toggleStar = toggleStar,
         _saveTranscript = saveTranscript,
+        _addVoiceReaction = addVoiceReaction,
+        _addDoodleReaction = addDoodleReaction,
+        _votePoll = votePoll,
+        _recordChallengeTap = recordChallengeTap,
         super(const ChatRoomState()) {
     on<ChatRoomStarted>(_onStarted);
     on<ChatRoomRefreshed>(
@@ -242,6 +313,53 @@ class ChatRoomBloc extends Bloc<ChatRoomEvent, ChatRoomState> {
       ));
       emit(state.copyWith(messages: await _fetch()));
     });
+    on<ChatVoiceReactionAdded>((e, emit) async {
+      await _addVoiceReaction(
+        AddVoiceReactionParams(_conversationId, e.messageId, e.reaction),
+      );
+      emit(state.copyWith(messages: await _fetch()));
+    });
+    on<ChatDoodleReactionAdded>((e, emit) async {
+      await _addDoodleReaction(
+        AddDoodleReactionParams(_conversationId, e.messageId, e.reaction),
+      );
+      emit(state.copyWith(messages: await _fetch()));
+    });
+    on<ChatPollVoted>((e, emit) async {
+      await _votePoll(
+        VotePollParams(_conversationId, e.messageId, e.optionId),
+      );
+      emit(state.copyWith(messages: await _fetch()));
+    });
+    on<ChatChallengeRecorded>((e, emit) async {
+      await _recordChallengeTap(
+        RecordChallengeTapParams(_conversationId, e.messageId, e.entry),
+      );
+      emit(state.copyWith(messages: await _fetch()));
+    });
+    on<_SimulatedFriendReacted>((e, emit) async {
+      await _toggleReaction(ToggleReactionParams(
+        conversationId: _conversationId,
+        messageId: e.messageId,
+        userKey: e.userKey,
+        emoji: e.emoji,
+      ));
+      emit(state.copyWith(
+        messages: await _fetch(),
+        burstEmoji: e.emoji,
+        burstTick: state.burstTick + 1,
+      ));
+    });
+    on<_SimulatedPollVoted>((e, emit) async {
+      await _votePoll(VotePollParams(
+        _conversationId,
+        e.messageId,
+        e.optionId,
+        userKey: e.userKey,
+      ));
+      emit(state.copyWith(messages: await _fetch()));
+    });
+    on<ChatMuteSync>((e, emit) => _isMuted = e.isMuted);
   }
 
   final GetMessages _getMessages;
@@ -253,9 +371,14 @@ class ChatRoomBloc extends Bloc<ChatRoomEvent, ChatRoomState> {
   final UpdateMessageStatus _updateStatus;
   final ToggleStar _toggleStar;
   final SaveTranscript _saveTranscript;
+  final AddVoiceReaction _addVoiceReaction;
+  final AddDoodleReaction _addDoodleReaction;
+  final VotePoll _votePoll;
+  final RecordChallengeTap _recordChallengeTap;
 
   static const _me = 'me';
   String _conversationId = '';
+  bool _isMuted = false;
   int _replyIndex = 0;
   final List<Timer> _timers = [];
 
@@ -317,6 +440,46 @@ class ChatRoomBloc extends Bloc<ChatRoomEvent, ChatRoomState> {
       _timers.add(Timer(const Duration(milliseconds: 1800), () {
         if (!isClosed) add(const ChatReplyReceived());
       }));
+      final rng = math.Random();
+      if (!_isMuted && params.attachment?.type != MessageType.challenge) {
+        final reactDelay = 2000 + rng.nextInt(4000);
+        final emoji = ReactionCatalog
+            .animated[rng.nextInt(ReactionCatalog.animated.length)].glyph;
+        _timers.add(Timer(Duration(milliseconds: reactDelay), () {
+          if (!isClosed) {
+            add(_SimulatedFriendReacted(message.id, 'Priya', emoji));
+          }
+        }));
+      }
+      if (params.attachment?.type == MessageType.poll &&
+          params.attachment?.poll != null) {
+        final opts = params.attachment!.poll!.options;
+        if (opts.isNotEmpty) {
+          const friends = ['Priya', 'Arun', 'Deepa'];
+          for (int i = 0; i < friends.length; i++) {
+            final opt = opts[rng.nextInt(opts.length)];
+            _timers.add(Timer(Duration(milliseconds: 1800 + i * 1400), () {
+              if (!isClosed) {
+                add(_SimulatedPollVoted(message.id, opt.id, friends[i]));
+              }
+            }));
+          }
+        }
+      }
+      if (params.attachment?.type == MessageType.challenge) {
+        const friends = ['Priya', 'Arun', 'Deepa'];
+        for (int i = 0; i < friends.length; i++) {
+          final ms = 320 + rng.nextInt(1150);
+          _timers.add(Timer(Duration(milliseconds: 3400 + ms), () {
+            if (!isClosed) {
+              add(ChatChallengeRecorded(
+                message.id,
+                ChallengeEntry(user: friends[i], reactionMs: ms),
+              ));
+            }
+          }));
+        }
+      }
     });
   }
 
@@ -372,13 +535,20 @@ class ChatRoomBloc extends Bloc<ChatRoomEvent, ChatRoomState> {
   }
 
   Future<void> _onReaction(ChatReactionToggled e, Emitter<ChatRoomState> emit) async {
+    final prev = state.messages.where((m) => m.id == e.messageId).firstOrNull;
+    final wasSame = prev?.reactions[_me] == e.emoji;
     await _toggleReaction(ToggleReactionParams(
       conversationId: _conversationId,
       messageId: e.messageId,
       userKey: _me,
       emoji: e.emoji,
     ));
-    emit(state.copyWith(messages: await _fetch()));
+    final triggerBurst = !wasSame && ReactionCatalog.isAnimated(e.emoji);
+    emit(state.copyWith(
+      messages: await _fetch(),
+      burstEmoji: triggerBurst ? e.emoji : state.burstEmoji,
+      burstTick: triggerBurst ? state.burstTick + 1 : state.burstTick,
+    ));
   }
 
   Future<void> _onStar(ChatStarToggled e, Emitter<ChatRoomState> emit) async {

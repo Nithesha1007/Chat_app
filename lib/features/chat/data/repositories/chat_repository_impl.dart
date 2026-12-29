@@ -210,4 +210,37 @@ class ChatRepositoryImpl implements ChatRepository {
     required String transcript,
   }) =>
       guard(() => _dataSource.saveTranscript(conversationId, messageId, transcript));
+
+  @override
+  Future<Either<Failure, void>> addVoiceReaction({
+    required String conversationId,
+    required String messageId,
+    required VoiceReaction reaction,
+  }) =>
+      guard(() => _dataSource.addVoiceReaction(conversationId, messageId, reaction));
+
+  @override
+  Future<Either<Failure, void>> addDoodleReaction({
+    required String conversationId,
+    required String messageId,
+    required DoodleReaction reaction,
+  }) =>
+      guard(() => _dataSource.addDoodleReaction(conversationId, messageId, reaction));
+
+  @override
+  Future<Either<Failure, void>> votePoll({
+    required String conversationId,
+    required String messageId,
+    required String optionId,
+    String userKey = 'me',
+  }) =>
+      guard(() => _dataSource.votePoll(conversationId, messageId, optionId, userKey));
+
+  @override
+  Future<Either<Failure, void>> recordChallengeTap({
+    required String conversationId,
+    required String messageId,
+    required ChallengeEntry entry,
+  }) =>
+      guard(() => _dataSource.recordChallengeTap(conversationId, messageId, entry));
 }
